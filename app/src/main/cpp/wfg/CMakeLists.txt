@@ -26,7 +26,7 @@ endforeach()
 add_library(wfg STATIC src/vkr_dis.c src/vk_dispatch.c
     ../winlator/renderer/vulkan/wfg/vkr_wfg.cpp ${DIS_SHADER_HEADERS})
 set_target_properties(wfg PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
-target_compile_options(wfg PRIVATE -O2 -Wall -Wextra -fvisibility=hidden)
+target_compile_options(wfg PRIVATE -O3 -Wall -Wextra -fvisibility=hidden)
 target_compile_definitions(wfg PUBLIC VK_USE_PLATFORM_ANDROID_KHR)
 target_include_directories(wfg PUBLIC include PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(wfg PRIVATE log dl)

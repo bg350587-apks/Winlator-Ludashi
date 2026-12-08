@@ -22,24 +22,20 @@ import java.io.File;
 import java.util.Iterator;
 
 public class Container {
-    public enum XrControllerMapping {
-        BUTTON_A, BUTTON_B, BUTTON_X, BUTTON_Y, BUTTON_GRIP, BUTTON_TRIGGER,
-        THUMBSTICK_UP, THUMBSTICK_DOWN, THUMBSTICK_LEFT, THUMBSTICK_RIGHT
-    }
     public static final String DEFAULT_DISPLAY_DRIVER = "egl";
-    public static final String DEFAULT_ENV_VARS = "WRAPPER_MAX_IMAGE_COUNT=0 ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512MB mesa_glthread=true WINEESYNC=1 FD_MESA_DEBUG=hiprio,sysmem TU_DEBUG=noconform,sysmem VKD3D_SHADER_MODEL=6_6";
-    public static final String DEFAULT_SCREEN_SIZE = "1280x720";
+    public static final String DEFAULT_ENV_VARS = "WRAPPER_MAX_IMAGE_COUNT=0 ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=1GB mesa_glthread=true WINEESYNC=1 WINEFSYNC=0 STAGING_SHARED_MEMORY=1 DXVK_ASYNC=1 DXVK_GPLASYNCCACHE=1 DXVK_FRAME_RATE=0 DXVK_MAX_FRAME_LATENCY=1 FD_MESA_DEBUG=hiprio,sysmem TU_DEBUG=noconform,sysmem VKD3D_CONFIG=no_upload_hvv VKD3D_SHADER_MODEL=6_6";
+    public static final String DEFAULT_SCREEN_SIZE = "1920x886";
     public static final String DEFAULT_GRAPHICS_DRIVER = "wrapper";
     public static final String DEFAULT_AUDIO_DRIVER = "alsa-oboe";
     public static final String DEFAULT_EMULATOR = "FEXCore";
     public static final String DEFAULT_DXWRAPPER = "dxvk+vkd3d";
-    public static final String DEFAULT_DXWRAPPERCONFIG = "version=" + DefaultVersion.DXVK + ",framerate=0,async=0,asyncCache=0" + ",vkd3dVersion=" + DefaultVersion.VKD3D + ",vkd3dLevel=12_1" + ",ddrawrapper=" + Container.DEFAULT_DDRAWRAPPER + ",csmt=3" + ",gpuName=NVIDIA GeForce GTX 480" + ",videoMemorySize=2048" + ",strict_shader_math=1" + ",OffscreenRenderingMode=fbo" + ",renderer=gl";
+    public static final String DEFAULT_DXWRAPPERCONFIG = "version=" + DefaultVersion.DXVK + ",framerate=0,async=1,asyncCache=1" + ",vkd3dVersion=" + DefaultVersion.VKD3D + ",vkd3dLevel=12_1" + ",ddrawrapper=" + Container.DEFAULT_DDRAWRAPPER + ",csmt=3" + ",gpuName=Qualcomm Adreno 830" + ",videoMemorySize=8192" + ",strict_shader_math=0" + ",OffscreenRenderingMode=fbo" + ",renderer=gl";
     public static final String DEFAULT_GRAPHICSDRIVERCONFIG =
-            "vulkanVersion=1.3" + ";version=" + ";blacklistedExtensions=" + ";maxDeviceMemory=0" + ";presentMode=mailbox" + ";syncFrame=0" + ";disablePresentWait=0" + ";resourceType=auto" + ";bcnEmulation=auto" + ";bcnEmulationType=compute" + ";bcnEmulationCache=0" + ";gpuName=Device";
+            "vulkanVersion=1.3" + ";version=" + DefaultVersion.WRAPPER_ADRENO + ";blacklistedExtensions=" + ";maxDeviceMemory=8192" + ";presentMode=mailbox" + ";syncFrame=0" + ";disablePresentWait=0" + ";resourceType=auto" + ";bcnEmulation=auto" + ";bcnEmulationType=compute" + ";bcnEmulationCache=1" + ";gpuName=Adreno 830";
     public static final String DEFAULT_DDRAWRAPPER = "none";
     public static final String DEFAULT_WINCOMPONENTS = "direct3d=1,directsound=0,directmusic=0,directshow=0,directplay=0,xaudio=0,vcrun2010=1";
     public static final String FALLBACK_WINCOMPONENTS = "direct3d=1,directsound=1,directmusic=1,directshow=1,directplay=1,xaudio=1,vcrun2010=1";
-    public static final String DEFAULT_DRIVES = "F:"+Environment.getExternalStorageDirectory().getAbsolutePath()+"D:"+Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+    public static final String DEFAULT_DRIVES = "D:" + Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getAbsolutePath() + "E:" + Environment.getExternalStorageDirectory().getAbsolutePath();
     public static final byte STARTUP_SELECTION_NORMAL = 0;
     public static final byte STARTUP_SELECTION_ESSENTIAL = 1;
     public static final byte STARTUP_SELECTION_AGGRESSIVE = 2;
@@ -58,9 +54,9 @@ public class Container {
     private String wineVersion = WineInfo.MAIN_WINE_VERSION.identifier();
     private boolean showFPS;
     private boolean rendererNative = false;
-    private String rendererPresentMode = "fifo";
-    private String rendererDriverId = "system";
-    private int rendererFilterMode = 0;
+    private String rendererPresentMode = "mailbox";
+    private String rendererDriverId = DefaultVersion.WRAPPER_ADRENO;
+    private int rendererFilterMode = 2; // Vulkan Compute FSR1 (EASU+RCAS) default for Adreno 830
     private boolean rendererSwapRB = false;
     private boolean fullscreenStretched;
     private byte startupSelection = STARTUP_SELECTION_ESSENTIAL;
@@ -69,15 +65,14 @@ public class Container {
     private boolean syncCpuTopology = false;
     private String desktopTheme = WineThemeManager.DEFAULT_DESKTOP_THEME;
     private String fexcoreVersion;
-    private String fexcorePreset = FEXCorePreset.INTERMEDIATE;
-    private String box64Preset = Box64Preset.COMPATIBILITY;
+    private String fexcorePreset = FEXCorePreset.ORYON_STABLE;
+    private String box64Preset = Box64Preset.ORYON_STABLE;
     private File rootDir;
     private JSONObject extraData;
     private String midiSoundFont = "";
     private int inputType = WinHandler.DEFAULT_INPUT_TYPE;
     private String lc_all = "";
     private int primaryController = 1;
-    private String controllerMapping = new String(new char[XrControllerMapping.values().length]);
     private String box64Version;
     private String emulator;
     private boolean exclusiveXInput = true;
@@ -339,14 +334,6 @@ public class Container {
         this.primaryController = primaryController;
     }
 
-    public byte getControllerMapping(XrControllerMapping input) {
-        return (byte) controllerMapping.charAt(input.ordinal());
-    }
-
-    public void setControllerMapping(String controllerMapping) {
-        this.controllerMapping = controllerMapping;
-    }
-
     public boolean isFullscreenStretched() { return fullscreenStretched; }
 
     public boolean isShowFPS() {
@@ -593,7 +580,6 @@ public class Container {
             data.put("midiSoundFont", midiSoundFont);
             data.put("lc_all", lc_all);
             data.put("primaryController", primaryController);
-            data.put("controllerMapping", controllerMapping);
             data.put("exclusiveXInput", exclusiveXInput);
             data.put("forceSsbs", forceSsbs);
             if (!WineInfo.isMainWineVersion(wineVersion)) data.put("wineVersion", wineVersion);
@@ -712,9 +698,6 @@ public class Container {
                 case "primaryController" :
                     setPrimaryController(data.getInt(key));
                     break;
-                case "controllerMapping" :
-                    controllerMapping = data.getString(key);
-                    break;
                 case "exclusiveXInput" :
                     setExclusiveXInput(data.getBoolean(key));
                     break;
@@ -742,7 +725,7 @@ public class Container {
             }
             if (data.has("graphicsDriver")) {
                 String graphicsDriver = data.getString("graphicsDriver");
-                if (graphicsDriver.equals("wrapper") || graphicsDriver.equals("turnip-zink") || graphicsDriver.equals("turnip") || graphicsDriver.equals("llvmpipe")) {
+                if (graphicsDriver.equals("wrapper") || graphicsDriver.equals("turnip-zink") || graphicsDriver.equals("turnip")) {
                     data.put("graphicsDriver", DEFAULT_GRAPHICS_DRIVER);
                 }
             }
@@ -765,17 +748,13 @@ public class Container {
     }
 
     public static String getFallbackCPUList() {
-        String cpuList = "";
-        int numProcessors = Runtime.getRuntime().availableProcessors();
-        for (int i = 0; i < numProcessors; i++) cpuList += (!cpuList.isEmpty() ? "," : "")+i;
-        return cpuList;
+        // Snapdragon 8 Elite (Oryon 2 prime + 6 performance = 8 cores): expose all 8 cores while foregrounded.
+        return "0,1,2,3,4,5,6,7";
     }
 
     public static String getFallbackCPUListWoW64() {
-        String cpuList = "";
-        int numProcessors = Runtime.getRuntime().availableProcessors();
-        for (int i = numProcessors / 2; i < numProcessors; i++) cpuList += (!cpuList.isEmpty() ? "," : "")+i;
-        return cpuList;
+        // Prefer the 6 performance + 2 prime cluster layout on Oryon (cores 2-7 for 32-bit WoW64 workloads).
+        return "2,3,4,5,6,7";
     }
 
     // Check if a specific environment variable exists

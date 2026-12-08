@@ -3,6 +3,8 @@ package com.winlator.cmod.box64;
 import androidx.annotation.NonNull;
 
 public class Box64Preset {
+    public static final String ORYON_STABLE = "ORYON_STABLE";
+    public static final String ORYON_FAST = "ORYON_FAST";
     public static final String STABILITY = "STABILITY";
     public static final String COMPATIBILITY = "COMPATIBILITY";
     public static final String INTERMEDIATE = "INTERMEDIATE";

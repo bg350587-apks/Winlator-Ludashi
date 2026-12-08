@@ -100,8 +100,6 @@ data class SettingsModel(
     val cursorLock: Boolean,
     val xInput: Boolean,
     val useDri3: Boolean,
-    val useXr: Boolean,
-    val xrSupported: Boolean,
     val highRefreshRate: Boolean,
     val fileProvider: Boolean,
     val openInBrowser: Boolean,
@@ -183,6 +181,8 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
         ) {
             item("appearance-title") { SectionTitle(uiStr(R.string.ui_appearance)) }
             item("theme") { WinlatorThemePreferenceCard() }
+            item("win11-s25-title") { SectionTitle("Winlator 11 • Galaxy S25+") }
+            item("win11-s25") { Win11S25SettingsCard() }
             item("language") { GroupCard { AppLanguagePreference() } }
 
             item("stores") {
@@ -256,10 +256,6 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     CursorSpeedRow(model.cursorSpeedPercent, callbacks::onCursorSpeedChanged)
                     GroupDivider()
                     ToggleRow(stringResource(R.string.use_dri3_extension), model.useDri3) { callbacks.onBooleanChanged("use_dri3", it) }
-                    if (model.xrSupported) {
-                        GroupDivider()
-                        ToggleRow(stringResource(R.string.use_xr), model.useXr) { callbacks.onBooleanChanged("use_xr", it) }
-                    }
                     GroupDivider()
                     ToggleRow(uiStr(R.string.ui_capture_external_pointer), model.cursorLock) { callbacks.onBooleanChanged("cursor_lock", it) }
                     GroupDivider()
@@ -322,6 +318,90 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("about") {
                 NavigationRow(Icons.Outlined.Info, uiStr(R.string.about), null) { activity?.showAboutDialog() }
             }
+        }
+    }
+}
+
+@Composable
+private fun Win11S25SettingsCard() {
+    val context = LocalContext.current
+    val prefs = remember(context) { androidx.preference.PreferenceManager.getDefaultSharedPreferences(context) }
+    val npuRuntime = remember(context) { com.winlator.cmod.npu.HexagonNpuRuntime.getInstance(context) }
+    val npuStatus = remember { mutableStateOf(npuRuntime.probeAndInitialize()) }
+
+    var win11Dark by remember { mutableStateOf(prefs.getBoolean(com.winlator.cmod.core.WineThemeManager.PREF_WIN11_DARK_THEME, true)) }
+    var centeredTaskbar by remember { mutableStateOf(prefs.getBoolean(com.winlator.cmod.ui.win11.Win11ShellController.PREF_TASKBAR_CENTERED, true)) }
+    var touchFirst by remember { mutableStateOf(prefs.getBoolean("touchscreen_toggle", true)) }
+    var npuInterp by remember { mutableStateOf(prefs.getBoolean("win11_npu_frame_interp", false)) }
+    var selectedAccent by remember { mutableStateOf(prefs.getInt(com.winlator.cmod.core.WineThemeManager.PREF_WIN11_ACCENT_COLOR, com.winlator.cmod.core.WineThemeManager.DEFAULT_ACCENT_COLOR)) }
+
+    val accentSwatches = remember {
+        listOf(
+            0xFF8B5CF6.toInt() to "Violet",
+            0xFF10B981.toInt() to "Emerald",
+            0xFF3B82F6.toInt() to "Cobalt",
+            0xFFEC4899.toInt() to "Rose",
+            0xFFF59E0B.toInt() to "Amber"
+        )
+    }
+
+    GroupCard {
+        // Live Hexagon NPU runtime status row
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.Memory, contentDescription = "Hexagon NPU", tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text("Hexagon NPU Accelerator", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "${npuStatus.value.activeBackend.displayName} • ${npuStatus.value.detailMessage}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        GroupDivider()
+
+        // Accent color swatch picker
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Windows 11 Accent Color", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                accentSwatches.forEach { (argb, label) ->
+                    val isSelected = selectedAccent == argb
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = androidx.compose.ui.graphics.Color(argb),
+                        border = BorderStroke(if (isSelected) 2.5.dp else 1.dp, if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clickable {
+                                selectedAccent = argb
+                                prefs.edit().putInt(com.winlator.cmod.core.WineThemeManager.PREF_WIN11_ACCENT_COLOR, argb).apply()
+                            }
+                    ) {}
+                }
+            }
+        }
+        GroupDivider()
+
+        ToggleRow("Windows 11 Dark Theme", win11Dark, "Default dark Mica + Violet & Emerald Bloom") {
+            win11Dark = it
+            prefs.edit().putBoolean(com.winlator.cmod.core.WineThemeManager.PREF_WIN11_DARK_THEME, it).apply()
+        }
+        GroupDivider()
+        ToggleRow("Centered Taskbar", centeredTaskbar, "Turn off for classic left-aligned taskbar") {
+            centeredTaskbar = it
+            prefs.edit().putBoolean(com.winlator.cmod.ui.win11.Win11ShellController.PREF_TASKBAR_CENTERED, it).apply()
+        }
+        GroupDivider()
+        ToggleRow("Touch-First Direct Input", touchFirst, "Tap = click, hold = right-click, 2-finger scroll/pinch") {
+            touchFirst = it
+            prefs.edit().putBoolean("touchscreen_toggle", it).apply()
+        }
+        GroupDivider()
+        ToggleRow("NPU Frame Interpolation (Experimental)", npuInterp, "Off by default; auto-pauses under thermal load") {
+            npuInterp = it
+            prefs.edit().putBoolean("win11_npu_frame_interp", it).apply()
         }
     }
 }

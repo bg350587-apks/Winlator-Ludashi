@@ -77,7 +77,7 @@ public abstract class WineUtils {
             for (String name : direct3dLibs) registryEditor.setStringValue(dllOverridesKey, name, "native,builtin");
             for (String name : xinputLibs) registryEditor.setStringValue(dllOverridesKey, name, "builtin,native");
             setWindowMetrics(registryEditor);
-            if (wineInfo.isArm64EC() && !GPUInformation.getRenderer(null,null).contains("Mali")) for(String name: openglLibs) registryEditor.setStringValue(dllOverridesKey, name, "native,builtin");
+            if (wineInfo.isArm64EC()) for (String name : openglLibs) registryEditor.setStringValue(dllOverridesKey, name, "native,builtin");
         }
     }
 

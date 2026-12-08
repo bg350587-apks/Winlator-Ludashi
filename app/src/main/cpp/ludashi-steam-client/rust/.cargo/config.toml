@@ -3,3 +3,10 @@ LUDASHI_STEAM_CLIENT_VERSION_MAJOR = "0"
 LUDASHI_STEAM_CLIENT_VERSION_MINOR = "1"
 LUDASHI_STEAM_CLIENT_VERSION_PATCH = "0"
 LUDASHI_STEAM_CLIENT_VERSION_STRING = "0.1.0"
+
+[target.aarch64-linux-android]
+rustflags = [
+    "-C", "link-arg=-Wl,-z,max-page-size=16384",
+    "-C", "link-arg=-Wl,-z,common-page-size=16384",
+    "-C", "target-feature=+neon,+crc,+dotprod,+i8mm,+bf16,-sve,-sve2"
+]

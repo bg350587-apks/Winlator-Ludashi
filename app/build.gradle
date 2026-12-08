@@ -152,31 +152,30 @@ preBuild.dependsOn(downloadComponentTools)
 android {
     sourceSets.main.jniLibs.srcDir(layout.buildDirectory.dir("generated/component-tools"))
     namespace 'com.winlator.cmod'
-    // Keep compileSdk from your current config. If you want to match Termux-X11, you could set to 34.
-    compileSdk 35
-    buildToolsVersion "35.0.0"
+    compileSdk 36
 
     lint {
         disable 'ExpiredTargetSdkVersion'
     }
 
     defaultConfig {
-        applicationId "com.winlator.cmod"
+        applicationId "com.ludashi.benchmark.bhoss"
         minSdkVersion 28
-        // We’re preserving Winlator’s request to keep targetSdkVersion at 28
-        targetSdkVersion 28
+        targetSdkVersion 36
 
-        versionCode 30
-        versionName "5.0"
+        versionCode 31
+        versionName "5.0-w11"
 
-        // External native build from Winlator
+        // External native build tuned for Samsung Galaxy S25+ (Snapdragon 8 Elite / Oryon)
         externalNativeBuild {
             cmake {
-                cppFlags ''
+                abiFilters 'arm64-v8a'
+                arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', '-DWIN11_ORYON_S25=ON'
+                cppFlags '-std=c++17'
             }
         }
 
-        // You originally only did arm64-v8a. If you want multi-ABI splits, see below.
+        // arm64-v8a only (Samsung Galaxy S25+ SM-S936U1)
         ndk {
             abiFilters 'arm64-v8a'
         }
@@ -224,15 +223,19 @@ android {
         }
     }
 
-    // If you want to be sure modern JNI packaging is used:
-    packagingOptions {
+    // Android 15-17 16 KB page-size compliant uncompressed JNI packaging
+    packaging {
         jniLibs {
-            useLegacyPackaging = true
-            pickFirsts += ['**/libc++_shared.so']
+            useLegacyPackaging = false
+            pickFirsts += ['**/libc++_shared.so', '**/libQnnHtp.so', '**/libQnnSystem.so']
         }
         resources {
             pickFirsts += ["assets/dexopt/baseline.prof", "assets/dexopt/baseline.profm"]
         }
+    }
+
+    androidResources {
+        noCompress += ['tflite']
     }
 
     testOptions { unitTests.includeAndroidResources = true }
@@ -282,6 +285,12 @@ dependencies {
     implementation 'com.kohlschutter.junixsocket:junixsocket-common:2.6.0'
     implementation 'com.kohlschutter.junixsocket:junixsocket-native-common:2.6.0'
     annotationProcessor 'com.github.bumptech.glide:compiler:4.11.0'
+
+    // Hexagon NPU (Snapdragon 8 Elite HTP) via LiteRT + Qualcomm QNN Delegate (no NNAPI)
+    implementation 'com.google.ai.edge.litert:litert:1.4.0'
+    implementation 'com.google.ai.edge.litert:litert-gpu:1.4.0'
+    implementation 'com.qualcomm.qti:qnn-runtime:2.34.0'
+    implementation 'com.qualcomm.qti:qnn-litert-delegate:2.34.0'
 }
 
 

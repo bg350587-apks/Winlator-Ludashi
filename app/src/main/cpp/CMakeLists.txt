@@ -2,16 +2,32 @@ cmake_minimum_required(VERSION 3.22.1)
 
 project(Winlator)
 
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O2 -Wno-unused-function -Wimplicit-function-declaration")
+include(CheckCCompilerFlag)
+include(CheckCXXCompilerFlag)
 
-add_subdirectory(OpenXR-SDK)
+# Snapdragon 8 Elite (Oryon 2+6, ARMv8.7-A + crypto/dotprod/i8mm/bf16, NO SVE/SVE2)
+# Probe -mcpu=oryon-1 first (NDK r28+/Clang 19+), fallback to explicit ARMv8.7-A feature set.
+check_c_compiler_flag("-mcpu=oryon-1" COMPILER_SUPPORTS_ORYON_1)
+if(COMPILER_SUPPORTS_ORYON_1)
+    set(ORYON_CPU_FLAG "-mcpu=oryon-1")
+else()
+    set(ORYON_CPU_FLAG "-march=armv8.7-a+crypto+dotprod+i8mm+bf16")
+endif()
+
+set(ORYON_COMMON_FLAGS "${ORYON_CPU_FLAG} -O3 -flto=thin -mno-sve -mno-sve2")
+set(PAGE_16KB_LINK_FLAGS "-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -flto=thin")
+
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${ORYON_COMMON_FLAGS} -Wno-unused-function -Wimplicit-function-declaration")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${ORYON_COMMON_FLAGS}")
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} ${PAGE_16KB_LINK_FLAGS}")
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${PAGE_16KB_LINK_FLAGS}")
+
 add_subdirectory(patchelf)
 add_subdirectory(adrenotools)
 
 add_library(gpuusage SHARED gpuusage/kgsl_busy.c)
 
 # Shaders for Winlator Labs' offscreen rotating 3D cube benchmark.
-# Generated only at build time; no impact on normal VulkanRendererContext.
 add_custom_command(
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/labs_cube_vert.h
     COMMAND glslangValidator -V --vn labs_cube_vert_code -x
@@ -31,14 +47,8 @@ add_custom_target(labs_cube_shaders DEPENDS
     ${CMAKE_CURRENT_BINARY_DIR}/labs_cube_frag.h
 )
 
-# Add Winlator shared library
+# Add Winlator shared library (XR/OpenXR stripped for Samsung Galaxy S25+)
 add_library(winlator SHARED
-        xr/engine.c
-        xr/framebuffer.c
-        xr/input.c
-        xr/main.c
-        xr/math.c
-        xr/renderer.c
         winlator/drawable.c
         winlator/gpu_image.c
         winlator/process_helper.c
@@ -69,7 +79,6 @@ target_link_libraries(winlator
         m
         android
         jnigraphics
-        openxr_loader
         EGL
         GLESv2
         GLESv3
@@ -81,17 +90,24 @@ target_link_libraries(winlator
 add_library(fakeinput SHARED
         winlator/fakeinput.cpp
 )
-
 target_compile_options(fakeinput PRIVATE -Wall -Wextra -fvisibility=hidden)
-
 target_link_libraries(fakeinput
         log
         dl
 )
 
-# Keep the Pypetto DisplayX/EGL target above untouched.  The optional Vulkan
-# renderer is a separate JNI library so selecting it cannot change the native
-# presentation path used by DisplayX or EGL.
+# Userspace V4L2 LD_PRELOAD shim exposing Galaxy S25+ Camera2 frames as /dev/video0 to Wine
+add_library(win11_v4l2_shim SHARED
+        winlator/win11_v4l2_shim.cpp
+)
+target_compile_features(win11_v4l2_shim PRIVATE cxx_std_17)
+target_compile_options(win11_v4l2_shim PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_link_libraries(win11_v4l2_shim
+        log
+        dl
+)
+
+# Vulkan renderer (Adreno 830 / Turnip 26.3 tuned + two-pass compute FSR1 EASU+RCAS)
 set(VULKAN_RENDERER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/winlator/renderer/vulkan)
 
 add_custom_command(
@@ -128,6 +144,24 @@ add_custom_command(
             ${VULKAN_RENDERER_DIR}/window_fsr1.frag
     DEPENDS ${VULKAN_RENDERER_DIR}/window_fsr1.frag
     COMMENT "Compiling single-pass FSR -> window_fsr1_frag.h"
+)
+
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/window_fsr_easu_comp.h
+    COMMAND glslangValidator -V --target-env vulkan1.1 --vn window_fsr_easu_comp_code
+            -x -o ${CMAKE_CURRENT_BINARY_DIR}/window_fsr_easu_comp.h
+            ${VULKAN_RENDERER_DIR}/window_fsr_easu.comp
+    DEPENDS ${VULKAN_RENDERER_DIR}/window_fsr_easu.comp
+    COMMENT "Compiling Adreno 830 FSR1 EASU compute shader -> window_fsr_easu_comp.h"
+)
+
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/window_fsr_rcas_comp.h
+    COMMAND glslangValidator -V --target-env vulkan1.1 --vn window_fsr_rcas_comp_code
+            -x -o ${CMAKE_CURRENT_BINARY_DIR}/window_fsr_rcas_comp.h
+            ${VULKAN_RENDERER_DIR}/window_fsr_rcas.comp
+    DEPENDS ${VULKAN_RENDERER_DIR}/window_fsr_rcas.comp
+    COMMENT "Compiling Adreno 830 FSR1 RCAS compute shader -> window_fsr_rcas_comp.h"
 )
 
 add_custom_command(
@@ -250,6 +284,7 @@ add_library(vulkan_renderer SHARED
         winlator/renderer/vulkan/VulkanRendererFilters.cpp
         winlator/renderer/vulkan/VulkanRendererWfg.cpp
         winlator/renderer/vulkan/VulkanRendererPipelineOpt.cpp
+        winlator/renderer/vulkan/VulkanFsrCompute.cpp
         winlator/renderer/vulkan/vk_dispatch.c
 
         winlator/renderer/vulkan/lsfg/lsfg_dll.c
@@ -273,6 +308,8 @@ add_library(vulkan_renderer SHARED
         ${CMAKE_CURRENT_BINARY_DIR}/window_frag.h
         ${CMAKE_CURRENT_BINARY_DIR}/window_sgsr_frag.h
         ${CMAKE_CURRENT_BINARY_DIR}/window_fsr1_frag.h
+        ${CMAKE_CURRENT_BINARY_DIR}/window_fsr_easu_comp.h
+        ${CMAKE_CURRENT_BINARY_DIR}/window_fsr_rcas_comp.h
         ${CMAKE_CURRENT_BINARY_DIR}/window_lanczos_frag.h
         ${CMAKE_CURRENT_BINARY_DIR}/window_stretch_frag.h
         ${CMAKE_CURRENT_BINARY_DIR}/window_postfx_frag.h
@@ -298,16 +335,13 @@ target_link_libraries(vulkan_renderer
         atomic
 )
 
-
-
 # A separate native X11 session. Its core and renderer have no per-frame Java callbacks.
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/ludashix11
                  ${CMAKE_CURRENT_BINARY_DIR}/ludashix11)
 
 add_subdirectory(ludashi-steam-client)
 add_dependencies(winlator ludashisteam_rust_build)
-# Package the optional backend through a separate native target. The emulator core
-# must not load Steam as a DT_NEEDED dependency when the feature is disabled.
+# Package the optional backend through a separate native target.
 add_library(steam_optional SHARED steam_optional.c)
 target_link_options(steam_optional PRIVATE "-Wl,--no-as-needed")
 target_link_libraries(steam_optional ludashisteam)

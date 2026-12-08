@@ -68,9 +68,9 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
 
     private int     pendingPresentMode    = 2;
     private int     pendingStretchMode    = 0;
-    private int     pendingFilterMode     = 0;
+    private int     pendingFilterMode     = 3;
     private int     pendingPostFXMode     = 0;
-    private float   pendingSharpness      = 0.5f;
+    private float   pendingSharpness      = 0.55f;
     private boolean pendingSwapRB         = false;
     private volatile boolean pendingFrameGenEnabled = false;
     private volatile boolean effectiveFrameGenEnabled = false;
@@ -188,6 +188,27 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
     @Override
     public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
         onSurfaceDestroyed();
+    }
+
+    public Surface getDisplaySurface() {
+        SurfaceHolder holder = getHolder();
+        return holder != null ? holder.getSurface() : null;
+    }
+
+    public void setAdaptiveFrameRate(float targetHz) {
+        Surface surface = getDisplaySurface();
+        if (surface == null || !surface.isValid()) return;
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                surface.setFrameRate(
+                    targetHz,
+                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                    Surface.CHANGE_FRAME_RATE_ALWAYS
+                );
+            } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                surface.setFrameRate(targetHz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            }
+        } catch (Throwable ignored) {}
     }
 
     public void onSurfaceCreated(Surface surface) {

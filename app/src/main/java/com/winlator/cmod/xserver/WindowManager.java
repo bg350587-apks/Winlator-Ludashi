@@ -342,14 +342,14 @@ public class WindowManager extends XResourceManager {
     }
 
     public void triggerOnDestroyWindow(Window window) {
-    	for (int i = onWindowModificationListeners.size()-1; i >= 0; i--) {
-        	onWindowModificationListeners.get(i).onDestroyWindow(window);
+        for (int i = onWindowModificationListeners.size()-1; i >= 0; i--) {
+            onWindowModificationListeners.get(i).onDestroyWindow(window);
         }
     }
     
     public void triggerOnCreateWindow(Window window, Window parent) {
-    	for (int i = onWindowModificationListeners.size()-1; i >= 0; i--) {
-        	onWindowModificationListeners.get(i).onCreateWindow(window, parent);
+        for (int i = onWindowModificationListeners.size()-1; i >= 0; i--) {
+            onWindowModificationListeners.get(i).onCreateWindow(window, parent);
         }
     }
 
@@ -392,6 +392,51 @@ public class WindowManager extends XResourceManager {
     public void triggerOnReparentWindow(Window window, Window newParent, short x, short y) {
         for (int i = onWindowModificationListeners.size()-1; i >= 0; i--) {
             onWindowModificationListeners.get(i).onReparentWindow(window, newParent, x, y);
+        }
+    }
+
+    public List<Window> getTopLevelWindows() {
+        List<Window> result = new ArrayList<>();
+        for (Window child : rootWindow.getChildren()) {
+            if (child != null && child.isInputOutput() && !child.attributes.isOverrideRedirect()) {
+                if (child.getWidth() > 2 && child.getHeight() > 2) {
+                    result.add(child);
+                }
+            }
+        }
+        return result;
+    }
+
+    public void raiseAndFocusWindow(Window window) {
+        if (window == null || window == rootWindow) return;
+        if (!window.attributes.isMapped()) {
+            mapWindow(window);
+        }
+        changeWindowZOrder(Window.StackMode.ABOVE, window, null);
+        setFocus(window, FocusRevertTo.POINTER_ROOT);
+    }
+
+    public void minimizeWindow(Window window) {
+        if (window == null || window == rootWindow) return;
+        unmapWindow(window);
+    }
+
+    public void snapWindow(Window window, short x, short y, short width, short height) {
+        if (window == null || window == rootWindow) return;
+        if (!window.attributes.isMapped()) {
+            mapWindow(window);
+        }
+        changeWindowGeometry(window, x, y, width, height);
+        changeWindowZOrder(Window.StackMode.ABOVE, window, null);
+        setFocus(window, FocusRevertTo.POINTER_ROOT);
+        Window parent = window.getParent();
+        Window previousSibling = window.previousSibling();
+        boolean overrideRedirect = window.attributes.isOverrideRedirect();
+        window.sendEvent(Event.STRUCTURE_NOTIFY,
+            new ConfigureNotify(window, window, previousSibling, x, y, width, height, window.getBorderWidth(), overrideRedirect));
+        if (parent != null) {
+            parent.sendEvent(Event.SUBSTRUCTURE_NOTIFY,
+                new ConfigureNotify(parent, window, previousSibling, x, y, width, height, window.getBorderWidth(), overrideRedirect));
         }
     }
 }

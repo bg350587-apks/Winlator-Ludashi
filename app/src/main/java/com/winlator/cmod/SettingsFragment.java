@@ -280,10 +280,7 @@ public class SettingsFragment extends Fragment {
         cbUseDRI3.setChecked(preferences.getBoolean("use_dri3", true));
 
         final CheckBox cbUseXR = view.findViewById(R.id.CBUseXR);
-        cbUseXR.setChecked(preferences.getBoolean("use_xr", true));
-        if (!XrActivity.isSupported()) {
-            cbUseXR.setVisibility(View.GONE);
-        }
+        if (cbUseXR != null) cbUseXR.setVisibility(View.GONE);
 
         final CheckBox cbEnableWineDebug = view.findViewById(R.id.CBEnableWineDebug);
         cbEnableWineDebug.setChecked(preferences.getBoolean("enable_wine_debug", false));
@@ -324,13 +321,13 @@ public class SettingsFragment extends Fragment {
         cbOpenInBrowser.setChecked(preferences.getBoolean("open_with_android_browser", false));
 
         final CheckBox cbShareClipboard = view.findViewById(R.id.CBShareAndroidClipboard);
-        cbShareClipboard.setChecked(preferences.getBoolean("share_android_clipboard", false));
+        cbShareClipboard.setChecked(preferences.getBoolean("share_android_clipboard", true));
         
         final CheckBox cbPauseWine = view.findViewById(R.id.CBPauseResumeWine);
         cbPauseWine.setChecked(preferences.getBoolean("pause_resume_wine", true));
         
         final CheckBox cbHighRefreshRate = view.findViewById(R.id.CBHighRefreshRate);
-        cbHighRefreshRate.setChecked(preferences.getBoolean("high_refresh_rate_mode", false));
+        cbHighRefreshRate.setChecked(preferences.getBoolean("high_refresh_rate_mode", true));
 
         final CheckBox cbRemoveLoadingBarWhenBootingGames = view.findViewById(R.id.CBRemoveLoadingBarWhenBootingGames);
         cbRemoveLoadingBarWhenBootingGames.setChecked(preferences.getBoolean("remove_loading_bar_when_booting_games", false));
@@ -350,7 +347,6 @@ public class SettingsFragment extends Fragment {
             editor.putString("box64_preset", Box64PresetManager.getSpinnerSelectedId(sBox64Preset));
             editor.putString("fexcore_preset", FEXCorePresetManager.getSpinnerSelectedId(sFEXCorePreset));
             editor.putBoolean("use_dri3", cbUseDRI3.isChecked());
-            editor.putBoolean("use_xr", cbUseXR.isChecked());
             editor.putFloat("cursor_speed", sbCursorSpeed.getProgress() / 100.0f);
             editor.putBoolean("enable_wine_debug", cbEnableWineDebug.isChecked());
             editor.putBoolean("enable_winlator_logs", cbEnableWinlatorLogs.isChecked());
@@ -441,12 +437,10 @@ public class SettingsFragment extends Fragment {
                 preferences.getBoolean("cursor_lock", true),
                 preferences.getBoolean("xinput_toggle", false),
                 preferences.getBoolean("use_dri3", true),
-                preferences.getBoolean("use_xr", true),
-                XrActivity.isSupported(),
-                preferences.getBoolean("high_refresh_rate_mode", false),
+                preferences.getBoolean("high_refresh_rate_mode", true),
                 preferences.getBoolean("enable_file_provider", true),
                 preferences.getBoolean("open_with_android_browser", false),
-                preferences.getBoolean("share_android_clipboard", false),
+                preferences.getBoolean("share_android_clipboard", true),
                 preferences.getBoolean("pause_resume_wine", true),
                 preferences.getBoolean("remove_loading_bar_when_booting_games", false),
                 preferences.getBoolean("game_saves_all_shortcuts", false),

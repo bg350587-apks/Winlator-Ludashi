@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.net.ConnectivityManager;
+import android.net.LinkProperties;
 import android.os.Process;
 import android.util.Log;
 
@@ -12,6 +13,7 @@ import androidx.preference.PreferenceManager;
 
 import com.winlator.cmod.box64.Box64Preset;
 import com.winlator.cmod.box64.Box64PresetManager;
+import com.winlator.cmod.camera.Camera2WebcamService;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.contents.ContentProfile;
@@ -23,10 +25,12 @@ import com.winlator.cmod.core.GPUInformation;
 import com.winlator.cmod.core.KeyValueSet;
 import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.core.TarCompressorUtils;
+import com.winlator.cmod.core.Win11FileShareManager;
 import com.winlator.cmod.core.WineInfo;
 import com.winlator.cmod.fexcore.FEXCoreManager;
 import com.winlator.cmod.fexcore.FEXCorePreset;
 import com.winlator.cmod.fexcore.FEXCorePresetManager;
+import com.winlator.cmod.npu.NpuBridgeServer;
 import com.winlator.cmod.xconnector.UnixSocketConfig;
 import com.winlator.cmod.xenvironment.EnvironmentComponent;
 import com.winlator.cmod.xenvironment.ImageFs;
@@ -341,7 +345,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
         boolean enableBox64Logs = preferences.getBoolean("enable_box64_logs", false);
         boolean openWithAndroidBrowser = preferences.getBoolean("open_with_android_browser", false);
-        boolean shareAndroidClipboard = preferences.getBoolean("share_android_clipboard", false);
+        boolean shareAndroidClipboard = preferences.getBoolean("share_android_clipboard", true);
 
         if (openWithAndroidBrowser)
             this.envVars.put("WINE_OPEN_WITH_ANDROID_BROWSER", "1");
@@ -354,11 +358,6 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         addBox64EnvVars(execEnvVars, enableBox64Logs);
         execEnvVars.putAll(FEXCorePresetManager.getEnvVars(context, fexcorePreset));
-
-        String renderer = GPUInformation.getRenderer(null, null);
-
-        if (renderer.contains("Mali")) 
-            execEnvVars.put("BOX64_MMAP32", "0");
 
         if (execEnvVars.get("BOX64_MMAP32").equals("1") && !wineInfo.isArm64EC()) {
             Log.d("GuestProgramLauncherComponent", "Disabling map memory placed");
@@ -402,14 +401,26 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         execEnvVars.put("ANDROID_SYSVSHM_SERVER", rootDir.getPath() + UnixSocketConfig.SYSVSHM_SERVER_PATH);
 
-        String primaryDNS = "8.8.4.4";
+        String primaryDNS = "1.1.1.1";
         ConnectivityManager connectivityManager = (ConnectivityManager) context.getSystemService(Service.CONNECTIVITY_SERVICE);
-        if (connectivityManager.getActiveNetwork() != null) {
-            ArrayList<InetAddress> dnsServers = new ArrayList<>(connectivityManager.getLinkProperties(connectivityManager.getActiveNetwork()).getDnsServers());
-            primaryDNS = dnsServers.get(0).toString().substring(1);
+        if (connectivityManager != null && connectivityManager.getActiveNetwork() != null) {
+            LinkProperties linkProps = connectivityManager.getLinkProperties(connectivityManager.getActiveNetwork());
+            if (linkProps != null && !linkProps.getDnsServers().isEmpty()) {
+                ArrayList<InetAddress> dnsServers = new ArrayList<>(linkProps.getDnsServers());
+                String hostAddr = dnsServers.get(0).getHostAddress();
+                if (hostAddr != null && !hostAddr.isEmpty()) {
+                    primaryDNS = hostAddr;
+                }
+            }
         }
         execEnvVars.put("ANDROID_RESOLV_DNS", primaryDNS);
         execEnvVars.put("WINE_NEW_NDIS", "1");
+
+        // Winlator 11: Explorer "Share to Android" POSIX bridge & Hexagon NPU IPC endpoints
+        Win11FileShareManager.ensureShareBridgeScript(imageFs);
+        execEnvVars.put("WIN11_NPU_HOST", "127.0.0.1");
+        execEnvVars.put("WIN11_NPU_PORT", String.valueOf(NpuBridgeServer.DEFAULT_TCP_PORT));
+        execEnvVars.put("WIN11_NPU_SOCKET", rootDir.getPath() + UnixSocketConfig.NPU_BRIDGE_PATH);
 
         String ld_preload = "";
 
@@ -442,6 +453,30 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             if (!ld_preload.isEmpty()) ld_preload += ":";
             ld_preload += fakeinputDest.getAbsolutePath();
         }
+
+        // Winlator 11: Camera2 userspace V4L2 LD_PRELOAD shim (/dev/video0) + MJPEG fallback URL
+        File v4l2ShimSrc = new File(nativeLibDir, "libwin11_v4l2_shim.so");
+        File v4l2ShimDest = new File(imageFs.getLibDir(), "libwin11_v4l2_shim.so");
+        try {
+            if (v4l2ShimSrc.exists()) {
+                FileUtils.copy(v4l2ShimSrc, v4l2ShimDest);
+            }
+        } catch (Exception e) {
+            Log.w("GuestLauncher", "Failed to copy libwin11_v4l2_shim.so: " + e.getMessage());
+        }
+        if (v4l2ShimDest.exists()) {
+            if (!ld_preload.isEmpty()) ld_preload += ":";
+            ld_preload += v4l2ShimDest.getAbsolutePath();
+        }
+        File devDir = new File(imageFs.getRootDir(), "dev");
+        devDir.mkdirs();
+        File video0 = new File(devDir, "video0");
+        if (!video0.exists()) {
+            try { video0.createNewFile(); } catch (Exception ignored) {}
+        }
+        execEnvVars.put("WIN11_V4L2_DEVICE", "/dev/video0");
+        execEnvVars.put("WIN11_WEBCAM_SOCKET", rootDir.getPath() + UnixSocketConfig.WEBCAM_BRIDGE_PATH);
+        execEnvVars.put("WIN11_WEBCAM_MJPEG_URL", "http://127.0.0.1:" + Camera2WebcamService.MJPEG_PORT + "/video.mjpg");
 
         File[] jpegCandidates = new File[] {
             new File("/system/lib64/libjpeg.so"),

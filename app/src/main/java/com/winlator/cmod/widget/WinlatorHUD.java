@@ -87,30 +87,15 @@ public class WinlatorHUD extends View {
     private static final String[] GPU_STATIC_PATHS = {
             "/sys/class/kgsl/kgsl-3d0/gpubusy",
             "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
-            "/sys/class/kgsl/kgsl-3d0/devfreq/gpu_load",
-            "/sys/class/misc/mali0/device/utilisation",
-            "/sys/class/misc/mali0/device/utilization",
-            "/sys/class/misc/mali0/device/gpuinfo",
-            "/sys/devices/platform/mali/utilization",
-            "/sys/kernel/gpu/gpu_busy",
-            "/sys/devices/platform/gpusysfs/gpu_busy",
-            "/sys/class/misc/pvrsrvkm/device/utilisation",
-            "/sys/class/pvr/utilisation",
-            "/sys/class/pvr/gpu_utilisation",
-            "/sys/class/drm/card0/device/gpu_busy_percent",
-            "/sys/class/devfreq/gpu/load",
-            "/sys/kernel/ged/hal/gpu_utilization",
-            "/sys/module/ged/parameters/gpu_loading",
-            "/proc/mtk_mali/utilization"
+            "/sys/class/kgsl/kgsl-3d0/devfreq/gpu_load"
     };
 
     private static final String[] GPU_USAGE_FILES = {
-            "gpu_busy_percentage", "gpu_busy_percent", "gpu_load", "utilisation",
-            "utilization", "load", "gpu_busy", "gpuinfo"
+            "gpubusy", "gpu_busy_percentage", "gpu_load"
     };
 
     private static final String[] GPU_NODE_TOKENS = {
-            "gpu", "mali", "g3d", "kgsl", "panfrost", "pvr", "powervr", "xclipse", "sgpu"
+            "kgsl"
     };
 
     private static final String[] CURRENT_CHANNELS = {
@@ -215,8 +200,6 @@ public class WinlatorHUD extends View {
     private String[] gpuPaths = new String[0];
     private boolean gpuUnavailable;
     private int gpuConsecutiveFailures;
-    private Long lastMaliGpuInfoMs;
-    private long lastMaliGpuInfoWallMs;
     private boolean battFailed = false;
 
     private final Runnable redrawRunnable = () -> {
@@ -495,42 +478,6 @@ public class WinlatorHUD extends View {
                 long busy = Long.parseLong(parts[0]);
                 long total = Long.parseLong(parts[1]);
                 return total > 0L ? clampPercent((int) ((busy * 100L) / total)) : -1;
-            }
-
-            if (path.endsWith("/gpuinfo")) {
-                String line = readFirstLine(path);
-                if (line == null) return -1;
-                String[] parts = line.trim().split("\\s+");
-                long gpuMs = Long.parseLong(parts[parts.length - 1]);
-                long nowMs = SystemClock.elapsedRealtime();
-                Long oldGpuMs = lastMaliGpuInfoMs;
-                long oldWallMs = lastMaliGpuInfoWallMs;
-                lastMaliGpuInfoMs = gpuMs;
-                lastMaliGpuInfoWallMs = nowMs;
-                if (oldGpuMs == null || oldWallMs <= 0L) return -1;
-                long wallDelta = nowMs - oldWallMs;
-                long gpuDelta = Math.max(0L, gpuMs - oldGpuMs);
-                return wallDelta > 0L
-                        ? clampPercent((int) ((gpuDelta * 100L) / wallDelta)) : -1;
-            }
-
-            if (path.endsWith("/proc/mtk_mali/utilization")) {
-                try (BufferedReader reader = new BufferedReader(new FileReader(path))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        int idx = line.indexOf("ACTIVE=");
-                        if (idx < 0) continue;
-                        int start = idx + 7;
-                        int end = line.indexOf(' ', start);
-                        String token = end > start
-                                ? line.substring(start, end) : line.substring(start);
-                        token = token.replaceAll("[^0-9]", "");
-                        if (!token.isEmpty()) {
-                            return clampPercent(Integer.parseInt(token));
-                        }
-                    }
-                }
-                return -1;
             }
 
             return readPercent(path);

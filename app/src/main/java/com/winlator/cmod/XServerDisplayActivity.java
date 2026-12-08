@@ -244,6 +244,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private GuestProgramLauncherComponent guestProgramLauncherComponent;
     private EnvVars overrideEnvVars;
+    private com.winlator.cmod.ui.win11.Win11SessionHost win11SessionHost;
 
     private void createNotifcationChannel() {
         String name = "Winlator";
@@ -315,6 +316,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        win11SessionHost = new com.winlator.cmod.ui.win11.Win11SessionHost(this);
+        win11SessionHost.setupWindowAndPredictiveBack(() -> drawerLayout);
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
 
@@ -324,7 +327,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         preloaderDialog = new PreloaderDialog(this);
         preferences = PreferenceManager.getDefaultSharedPreferences(this);
 
-        if (preferences.getBoolean("high_refresh_rate_mode", false)) {
+        if (preferences.getBoolean("high_refresh_rate_mode", true)) {
             android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
             params.preferredRefreshRate = pickHighestRefreshRate();
             refreshRate = params.preferredRefreshRate;
@@ -336,10 +339,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         cursorLock = preferences.getBoolean("cursor_lock", true);
 
-        isDarkMode = preferences.getBoolean("dark_mode", false);
+        isDarkMode = preferences.getBoolean("dark_mode", true);
 
         boolean isOpenWithAndroidBrowser = preferences.getBoolean("open_with_android_browser", false);
-        boolean isShareAndroidClipboard = preferences.getBoolean("share_android_clipboard", false);
+        boolean isShareAndroidClipboard = preferences.getBoolean("share_android_clipboard", true);
 
         boolean xinputDisabledFromShortcut = false;
 
@@ -855,6 +858,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             if (environment != null) environment.onResume();
             if (xServerView != null) xServerView.onResume();
         }
+        if (win11SessionHost != null) win11SessionHost.onResume();
         startTime = System.currentTimeMillis();
         handler.removeCallbacks(savePlaytimeRunnable);
         handler.postDelayed(savePlaytimeRunnable, SAVE_INTERVAL_MS);
@@ -863,6 +867,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     public void onPause() {
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
+        if (win11SessionHost != null) win11SessionHost.onPause();
         super.onPause();
 
         if (!isInPictureInPictureMode()) {
@@ -1018,6 +1023,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             winlatorLogcatLogger = null;
         }
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
+        if (win11SessionHost != null) {
+            win11SessionHost.onDestroy();
+            win11SessionHost = null;
+        }
         if (ownsPrefixLease && environment == null && container != null) {
             com.winlator.cmod.core.ContainerSessionGate.stop(container.id);
             ownsPrefixLease = false;
@@ -1632,6 +1641,23 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 modernHud.enableByUser();
                 renderer.setFrameRating(modernHud);
             }
+
+            if (win11SessionHost != null) {
+                win11SessionHost.attachSession(
+                        rootView,
+                        xServer,
+                        xServerView,
+                        touchpadView,
+                        drawerLayout,
+                        container,
+                        imageFs,
+                        shortcut,
+                        winHandler,
+                        wineRequestHandler,
+                        () -> AppUtils.restartApplication(getApplicationContext()),
+                        this::exit
+                );
+            }
         }
 
         String shortcutFullscreenStretched = shortcut != null ? shortcut.getExtra("fullscreenStretched") : null;
@@ -1718,12 +1744,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         View btItemLogs = findViewById(R.id.BTItemLogs);
         if (btItemLogs != null)
             btItemLogs.setVisibility(enableLogs ? View.VISIBLE : View.GONE);
-
-        if (XrActivity.isEnabled(this)) {
-            View btItemMagnifier = findViewById(R.id.BTItemMagnifier);
-            if (btItemMagnifier != null)
-                btItemMagnifier.setVisibility(View.GONE);
-        }
 
         toggleOnClick(R.id.BTItemInput, R.id.LLSubInput);
         toggleOnClick(R.id.BTItemMouse, R.id.LLSubMouse);

@@ -6,6 +6,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
@@ -14,6 +15,7 @@ import android.util.Log;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 
 import com.winlator.cmod.MainActivity;
@@ -59,8 +61,8 @@ public class NotificationService extends Service {
 
         Notification notification = new NotificationCompat.Builder(this, MainActivity.NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.winlator_mark)
-                .setContentTitle("Winlator")
-                .setContentText("Winlator is running")
+                .setContentTitle("Winlator 11")
+                .setContentText("Windows 11 desktop session is active")
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setContentIntent(contentIntent)
                 .addAction(R.drawable.icon_exit, "Exit", exitPendingIntent)
@@ -68,7 +70,10 @@ public class NotificationService extends Service {
                 .setOngoing(true)
                 .build();
 
-        startForeground(MainActivity.NOTIFICATION_ID, notification);
+        int fgsType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                : 0;
+        ServiceCompat.startForeground(this, MainActivity.NOTIFICATION_ID, notification, fgsType);
         isRunning = true;
 
         PowerManager powerManager = (PowerManager) getSystemService(POWER_SERVICE);

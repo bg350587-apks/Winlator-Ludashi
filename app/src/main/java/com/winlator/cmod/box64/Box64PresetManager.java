@@ -34,7 +34,47 @@ public abstract class Box64PresetManager {
         String ucPrefix = prefix.toUpperCase(Locale.ENGLISH);
         EnvVars envVars = new EnvVars();
 
-        if (id.equals(Box64Preset.STABILITY)) {
+        if (id.equals(Box64Preset.ORYON_STABLE)) {
+            envVars.put(ucPrefix+"_DYNAREC_SAFEFLAGS", "1");
+            envVars.put(ucPrefix+"_DYNAREC_FASTNAN", "1");
+            envVars.put(ucPrefix+"_DYNAREC_FASTROUND", "1");
+            envVars.put(ucPrefix+"_DYNAREC_X87DOUBLE", "1");
+            envVars.put(ucPrefix+"_DYNAREC_BIGBLOCK", "2");
+            envVars.put(ucPrefix+"_DYNAREC_STRONGMEM", "1");
+            envVars.put(ucPrefix+"_DYNAREC_WEAKBARRIER", "1");
+            envVars.put(ucPrefix+"_DYNAREC_ALIGNED_ATOMICS", "1");
+            envVars.put(ucPrefix+"_DYNAREC_NATIVEFLAGS", "1");
+            envVars.put(ucPrefix+"_DYNAREC_FORWARD", "256");
+            envVars.put(ucPrefix+"_DYNAREC_CALLRET", "1");
+            envVars.put(ucPrefix+"_DYNAREC_WAIT", "1");
+            if (ucPrefix.equals("BOX64")) {
+                envVars.put("BOX64_AVX", "1");
+                envVars.put("BOX64_MAXCPU", "8");
+                envVars.put("BOX64_UNITYPLAYER", "0");
+                envVars.put("BOX64_MMAP32", "1");
+            }
+        }
+        else if (id.equals(Box64Preset.ORYON_FAST)) {
+            envVars.put(ucPrefix+"_DYNAREC_SAFEFLAGS", "0");
+            envVars.put(ucPrefix+"_DYNAREC_FASTNAN", "1");
+            envVars.put(ucPrefix+"_DYNAREC_FASTROUND", "1");
+            envVars.put(ucPrefix+"_DYNAREC_X87DOUBLE", "0");
+            envVars.put(ucPrefix+"_DYNAREC_BIGBLOCK", "3");
+            envVars.put(ucPrefix+"_DYNAREC_STRONGMEM", "0");
+            envVars.put(ucPrefix+"_DYNAREC_WEAKBARRIER", "2");
+            envVars.put(ucPrefix+"_DYNAREC_ALIGNED_ATOMICS", "1");
+            envVars.put(ucPrefix+"_DYNAREC_NATIVEFLAGS", "1");
+            envVars.put(ucPrefix+"_DYNAREC_FORWARD", "512");
+            envVars.put(ucPrefix+"_DYNAREC_CALLRET", "1");
+            envVars.put(ucPrefix+"_DYNAREC_WAIT", "1");
+            if (ucPrefix.equals("BOX64")) {
+                envVars.put("BOX64_AVX", "2");
+                envVars.put("BOX64_MAXCPU", "8");
+                envVars.put("BOX64_UNITYPLAYER", "0");
+                envVars.put("BOX64_MMAP32", "1");
+            }
+        }
+        else if (id.equals(Box64Preset.STABILITY)) {
             envVars.put(ucPrefix+"_DYNAREC_SAFEFLAGS", "2");
             envVars.put(ucPrefix+"_DYNAREC_FASTNAN", "0");
             envVars.put(ucPrefix+"_DYNAREC_FASTROUND", "0");
@@ -113,6 +153,8 @@ public abstract class Box64PresetManager {
 
     public static ArrayList<Box64Preset> getPresets(String prefix, Context context) {
         ArrayList<Box64Preset> presets = new ArrayList<>();
+        presets.add(new Box64Preset(Box64Preset.ORYON_STABLE, "Oryon Stable (S25+)"));
+        presets.add(new Box64Preset(Box64Preset.ORYON_FAST, "Oryon Fast (S25+)"));
         presets.add(new Box64Preset(Box64Preset.STABILITY, context.getString(R.string.stability)));
         presets.add(new Box64Preset(Box64Preset.COMPATIBILITY, context.getString(R.string.compatibility)));
         presets.add(new Box64Preset(Box64Preset.INTERMEDIATE, context.getString(R.string.intermediate)));

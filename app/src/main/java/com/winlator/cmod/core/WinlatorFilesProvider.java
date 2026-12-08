@@ -16,78 +16,26 @@ import android.webkit.MimeTypeMap;
 import androidx.preference.PreferenceManager;
 
 import com.winlator.cmod.R;
+import com.winlator.cmod.container.Container;
+import com.winlator.cmod.container.ContainerManager;
 
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.LinkedList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
+/**
+ * Exposes each Winlator 11 container's Windows C: drive (drive_c) as its own named root
+ * inside Android's Files app and SAF document pickers (zero extra storage permissions required).
+ */
 public class WinlatorFilesProvider extends DocumentsProvider {
     private static final String ALL_MIME_TYPES = "*/*";
     private boolean enabled;
     private File BASE_DIR;
-
-    @Override
-    public void attachInfo(Context context, ProviderInfo info) {
-        super.attachInfo(context, info);
-        BASE_DIR = context.getDataDir();
-        enabled = PreferenceManager.getDefaultSharedPreferences(context).getBoolean("enable_file_provider", true);
-    }
-
-    @Override
-    public String moveDocument(String sourceDocumentId, String sourceParentDocumentId, String targetParentDocumentId) throws FileNotFoundException {
-        File source = new File(sourceDocumentId);
-        File sourceParent = new File(sourceParentDocumentId);
-        File targetParent = new File(targetParentDocumentId);
-        File target = null;
-
-        if (!sourceParent.exists())
-            throw new FileNotFoundException("Source parent is not found: " + sourceParentDocumentId);
-
-        if (!source.exists())
-            throw new FileNotFoundException("Source file not found: " + sourceDocumentId);
-
-        if (Objects.equals(source.getParentFile(), sourceParent))
-            throw new FileNotFoundException("Source has wrong parent: " + sourceDocumentId + " " + sourceParentDocumentId);
-
-        if (!targetParent.exists())
-            throw new FileNotFoundException("Target file not found: " + targetParentDocumentId);
-
-        if (!targetParent.isDirectory())
-            throw new FileNotFoundException("Target parent is not directory: " + targetParentDocumentId);
-
-        target = new File(targetParentDocumentId, source.getName());
-        if (target.exists())
-            throw new FileNotFoundException("Target already exist");
-
-        boolean ret = source.renameTo(target);
-        if (!ret)
-            throw new FileNotFoundException("Failed to move: " + sourceDocumentId);
-
-        return target.getAbsolutePath();
-    }
-
-    @Override
-    public void removeDocument(String documentId, String parentDocumentId) throws FileNotFoundException {
-        File parent = new File(parentDocumentId);
-        File target = new File(documentId);
-        boolean ret;
-
-        if (!parent.exists())
-            throw new FileNotFoundException("Parent is not exist: " + parentDocumentId);
-
-        if (!parent.isDirectory())
-            throw new FileNotFoundException("Parent is not directory: " + parentDocumentId);
-
-        if (!target.exists())
-            throw new FileNotFoundException("File is not found: " + documentId);
-
-        ret = target.delete();
-        if (!ret)
-            throw new FileNotFoundException("Failed to delete file: " + documentId);
-    }
 
     private static final String[] DEFAULT_ROOT_PROJECTION = new String[]{
             Root.COLUMN_ROOT_ID,
@@ -110,20 +58,102 @@ public class WinlatorFilesProvider extends DocumentsProvider {
     };
 
     @Override
+    public void attachInfo(Context context, ProviderInfo info) {
+        super.attachInfo(context, info);
+        BASE_DIR = context.getDataDir();
+        enabled = PreferenceManager.getDefaultSharedPreferences(context).getBoolean("enable_file_provider", true);
+    }
+
+    @Override
+    public String moveDocument(String sourceDocumentId, String sourceParentDocumentId, String targetParentDocumentId) throws FileNotFoundException {
+        File source = new File(sourceDocumentId);
+        File sourceParent = new File(sourceParentDocumentId);
+        File targetParent = new File(targetParentDocumentId);
+
+        if (!sourceParent.exists())
+            throw new FileNotFoundException("Source parent is not found: " + sourceParentDocumentId);
+
+        if (!source.exists())
+            throw new FileNotFoundException("Source file not found: " + sourceDocumentId);
+
+        if (!Objects.equals(source.getParentFile(), sourceParent))
+            throw new FileNotFoundException("Source has wrong parent: " + sourceDocumentId + " " + sourceParentDocumentId);
+
+        if (!targetParent.exists())
+            throw new FileNotFoundException("Target parent not found: " + targetParentDocumentId);
+
+        if (!targetParent.isDirectory())
+            throw new FileNotFoundException("Target parent is not directory: " + targetParentDocumentId);
+
+        File target = new File(targetParentDocumentId, source.getName());
+        if (target.exists())
+            throw new FileNotFoundException("Target already exists");
+
+        if (!source.renameTo(target))
+            throw new FileNotFoundException("Failed to move: " + sourceDocumentId);
+
+        return target.getAbsolutePath();
+    }
+
+    @Override
+    public void removeDocument(String documentId, String parentDocumentId) throws FileNotFoundException {
+        File parent = new File(parentDocumentId);
+        File target = new File(documentId);
+
+        if (!parent.exists())
+            throw new FileNotFoundException("Parent does not exist: " + parentDocumentId);
+
+        if (!parent.isDirectory())
+            throw new FileNotFoundException("Parent is not directory: " + parentDocumentId);
+
+        if (!target.exists())
+            throw new FileNotFoundException("File not found: " + documentId);
+
+        if (!deleteRecursive(target))
+            throw new FileNotFoundException("Failed to delete file: " + documentId);
+    }
+
+    @Override
     public Cursor queryRoots(String[] projection) {
         final MatrixCursor result = new MatrixCursor(projection != null ? projection : DEFAULT_ROOT_PROJECTION);
-        final String applicationName = getContext().getString(R.string.app_name);
+        Context context = getContext();
+        if (context == null || !enabled) return result;
 
-        final MatrixCursor.RowBuilder row = result.newRow();
-        row.add(Root.COLUMN_ROOT_ID, getDocIdForFile(BASE_DIR));
-        row.add(Root.COLUMN_DOCUMENT_ID, getDocIdForFile(BASE_DIR));
-        row.add(Root.COLUMN_SUMMARY, null);
-        row.add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE | Root.FLAG_SUPPORTS_SEARCH | Root.FLAG_SUPPORTS_IS_CHILD);
-        row.add(Root.COLUMN_TITLE, applicationName);
-        row.add(Root.COLUMN_MIME_TYPES, ALL_MIME_TYPES);
-        row.add(Root.COLUMN_AVAILABLE_BYTES, BASE_DIR.getFreeSpace());
-        row.add(Root.COLUMN_ICON, R.mipmap.ic_launcher);
+        boolean addedContainerRoot = false;
+        try {
+            ContainerManager manager = new ContainerManager(context);
+            List<Container> containers = manager.getContainers();
+            for (Container container : containers) {
+                File driveC = new File(container.getRootDir(), ".wine/drive_c");
+                if (driveC.isDirectory()) {
+                    addRootRow(
+                            result,
+                            driveC,
+                            "Winlator 11 — " + container.getName(),
+                            "Windows C: drive"
+                    );
+                    addedContainerRoot = true;
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        // Also expose the base data directory when no container drive_c exists yet
+        if (!addedContainerRoot && BASE_DIR != null && BASE_DIR.exists()) {
+            addRootRow(result, BASE_DIR, "Winlator 11", "App storage");
+        }
         return result;
+    }
+
+    private void addRootRow(MatrixCursor cursor, File rootDir, String title, String summary) {
+        final MatrixCursor.RowBuilder row = cursor.newRow();
+        row.add(Root.COLUMN_ROOT_ID, getDocIdForFile(rootDir));
+        row.add(Root.COLUMN_DOCUMENT_ID, getDocIdForFile(rootDir));
+        row.add(Root.COLUMN_SUMMARY, summary);
+        row.add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE | Root.FLAG_SUPPORTS_SEARCH | Root.FLAG_SUPPORTS_IS_CHILD);
+        row.add(Root.COLUMN_TITLE, title);
+        row.add(Root.COLUMN_MIME_TYPES, ALL_MIME_TYPES);
+        row.add(Root.COLUMN_AVAILABLE_BYTES, rootDir.getFreeSpace());
+        row.add(Root.COLUMN_ICON, R.mipmap.ic_launcher);
     }
 
     @Override
@@ -137,8 +167,11 @@ public class WinlatorFilesProvider extends DocumentsProvider {
     public Cursor queryChildDocuments(String parentDocumentId, String[] projection, String sortOrder) throws FileNotFoundException {
         final MatrixCursor result = new MatrixCursor(projection != null ? projection : DEFAULT_DOCUMENT_PROJECTION);
         final File parent = getFileForDocId(parentDocumentId);
-        for (File file : parent.listFiles()) {
-            includeFile(result, null, file);
+        File[] children = parent.listFiles();
+        if (children != null) {
+            for (File file : children) {
+                includeFile(result, null, file);
+            }
         }
         return result;
     }
@@ -170,12 +203,9 @@ public class WinlatorFilesProvider extends DocumentsProvider {
             newFile = new File(parentDocumentId, displayName + " (" + noConflictId++ + ")");
         }
         try {
-            boolean succeeded;
-            if (Document.MIME_TYPE_DIR.equals(mimeType)) {
-                succeeded = newFile.mkdir();
-            } else {
-                succeeded = newFile.createNewFile();
-            }
+            boolean succeeded = Document.MIME_TYPE_DIR.equals(mimeType)
+                    ? newFile.mkdir()
+                    : newFile.createNewFile();
             if (!succeeded) {
                 throw new FileNotFoundException("Failed to create document with id " + newFile.getPath());
             }
@@ -188,7 +218,7 @@ public class WinlatorFilesProvider extends DocumentsProvider {
     @Override
     public void deleteDocument(String documentId) throws FileNotFoundException {
         File file = getFileForDocId(documentId);
-        if (!file.delete()) {
+        if (!deleteRecursive(file)) {
             throw new FileNotFoundException("Failed to delete document with id " + documentId);
         }
     }
@@ -203,6 +233,7 @@ public class WinlatorFilesProvider extends DocumentsProvider {
     public Cursor querySearchDocuments(String rootId, String query, String[] projection) throws FileNotFoundException {
         final MatrixCursor result = new MatrixCursor(projection != null ? projection : DEFAULT_DOCUMENT_PROJECTION);
         final File parent = getFileForDocId(rootId);
+        final String lowerQuery = query != null ? query.toLowerCase(Locale.ENGLISH) : "";
 
         final LinkedList<File> pending = new LinkedList<>();
         pending.add(parent);
@@ -212,17 +243,16 @@ public class WinlatorFilesProvider extends DocumentsProvider {
             final File file = pending.removeFirst();
             boolean isInsideHome;
             try {
-                isInsideHome = file.getCanonicalPath().startsWith(BASE_DIR.getAbsolutePath());
+                isInsideHome = BASE_DIR == null || file.getCanonicalPath().startsWith(BASE_DIR.getCanonicalPath());
             } catch (IOException e) {
                 isInsideHome = true;
             }
             if (isInsideHome) {
                 if (file.isDirectory()) {
-                    Collections.addAll(pending, file.listFiles());
-                } else {
-                    if (file.getName().toLowerCase().contains(query)) {
-                        includeFile(result, null, file);
-                    }
+                    File[] children = file.listFiles();
+                    if (children != null) Collections.addAll(pending, children);
+                } else if (file.getName().toLowerCase(Locale.ENGLISH).contains(lowerQuery)) {
+                    includeFile(result, null, file);
                 }
             }
         }
@@ -232,7 +262,7 @@ public class WinlatorFilesProvider extends DocumentsProvider {
 
     @Override
     public boolean isChildDocument(String parentDocumentId, String documentId) {
-        return documentId.startsWith(parentDocumentId);
+        return documentId != null && parentDocumentId != null && documentId.startsWith(parentDocumentId);
     }
 
     private static String getDocIdForFile(File file) {
@@ -245,37 +275,44 @@ public class WinlatorFilesProvider extends DocumentsProvider {
         return f;
     }
 
+    private static boolean deleteRecursive(File target) {
+        if (target.isDirectory()) {
+            File[] children = target.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    if (!deleteRecursive(child)) return false;
+                }
+            }
+        }
+        return target.delete();
+    }
+
     private static String getMimeType(File file) {
         if (file.isDirectory()) {
             return Document.MIME_TYPE_DIR;
-        } else {
-            final String name = file.getName();
-            final int lastDot = name.lastIndexOf('.');
-            if (lastDot >= 0) {
-                final String extension = name.substring(lastDot + 1).toLowerCase();
-                final String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
-                if (mime != null) return mime;
-            }
-            return "application/octet-stream";
         }
+        final String name = file.getName();
+        final int lastDot = name.lastIndexOf('.');
+        if (lastDot >= 0) {
+            final String extension = name.substring(lastDot + 1).toLowerCase(Locale.ENGLISH);
+            final String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
+            if (mime != null) return mime;
+        }
+        return "application/octet-stream";
     }
 
     @Override
     public String renameDocument(String documentId, String displayName) throws FileNotFoundException {
         File oldFile = new File(documentId);
-
         if (!oldFile.exists()) {
             throw new FileNotFoundException("File not found: " + documentId);
         }
-
         File parentDir = oldFile.getParentFile();
         File newFile = new File(parentDir, displayName);
-
         if (oldFile.renameTo(newFile)) {
             return newFile.getAbsolutePath();
-        } else {
-            throw new FileNotFoundException("Failed to rename document with id " + documentId);
         }
+        throw new FileNotFoundException("Failed to rename document with id " + documentId);
     }
 
     private void includeFile(MatrixCursor result, String docId, File file) throws FileNotFoundException {
@@ -294,12 +331,9 @@ public class WinlatorFilesProvider extends DocumentsProvider {
         } else if (file.canWrite()) {
             flags |= Document.FLAG_SUPPORTS_WRITE;
         }
-        if (file.getParentFile().canWrite()) flags |= Document.FLAG_SUPPORTS_DELETE;
-
-        // Add support for renaming files and directories
-        if (file.canWrite()) {
-            flags |= Document.FLAG_SUPPORTS_RENAME;
-        }
+        File parent = file.getParentFile();
+        if (parent != null && parent.canWrite()) flags |= Document.FLAG_SUPPORTS_DELETE;
+        if (file.canWrite()) flags |= Document.FLAG_SUPPORTS_RENAME;
 
         final String displayName = file.getName();
         final String mimeType = getMimeType(file);
@@ -314,5 +348,4 @@ public class WinlatorFilesProvider extends DocumentsProvider {
         row.add(Document.COLUMN_FLAGS, flags);
         row.add(Document.COLUMN_ICON, R.mipmap.ic_launcher);
     }
-
 }

@@ -60,6 +60,7 @@ public class TouchpadView extends View {
     private Runnable hideControlsRunnable; // Runnable to hide the controls
 
     private SharedPreferences preferences;
+    private final Win11TouchGestureEngine win11GestureEngine;
 
 
     // Flag to control touchpad vs touchscreen mode
@@ -81,6 +82,7 @@ public class TouchpadView extends View {
         updateXform(AppUtils.getScreenWidth(), AppUtils.getScreenHeight(), xServer.screenInfo.width, xServer.screenInfo.height);
         // Initialize SharedPreferences here
         this.preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        this.win11GestureEngine = new Win11TouchGestureEngine(xServer, xform);
 
         this.timeoutHandler = timeoutHandler; // Store the reference to timeout handler
         this.hideControlsRunnable = hideControlsRunnable; // Store the reference to the hide controls runnable
@@ -95,6 +97,16 @@ public class TouchpadView extends View {
                 return false;
             }
         });
+    }
+
+    public void setWin11GestureCallbacks(Win11TouchGestureEngine.ShellGestureCallbacks callbacks) {
+        win11GestureEngine.setCallbacks(callbacks);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        win11GestureEngine.release();
     }
 
     @Override
@@ -170,18 +182,20 @@ public class TouchpadView extends View {
         // If mouse is disabled, ignore all input
         if (!mouseEnabled) return true;
         
-        boolean isTouchscreenMode = preferences.getBoolean("touchscreen_toggle", false);
+        // Winlator 11: direct touch-first mode is default on Galaxy S25+ (toggleable in drawer)
+        boolean isTouchscreenMode = preferences.getBoolean("touchscreen_toggle", true);
 
         // Reset the timeout timer to keep controls visible
-        resetTouchscreenTimeout();  // <-- Ensure the controls stay visible
+        resetTouchscreenTimeout();
 
-        // Continue handling touch events as usual
         int toolType = event.getToolType(0);
 
         if (toolType == MotionEvent.TOOL_TYPE_STYLUS) {
             return handleStylusEvent(event);
+        } else if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            return handleTouchpadEvent(event);
         } else if (isTouchscreenMode) {
-            return handleTouchscreenEvent(event);
+            return win11GestureEngine.onTouchEvent(event, getWidth(), getHeight());
         } else {
             return handleTouchpadEvent(event);
         }

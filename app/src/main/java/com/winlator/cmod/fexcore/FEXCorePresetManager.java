@@ -30,7 +30,35 @@ public class FEXCorePresetManager {
     public static EnvVars getEnvVars(Context context, String id) {
         EnvVars envVars = new EnvVars();
 
-        if (id.equals(FEXCorePreset.STABILITY)) {
+        if (id.equals(FEXCorePreset.ORYON_STABLE)) {
+            envVars.put("FEX_TSOENABLED", "1");
+            envVars.put("FEX_VECTORTSOENABLED", "0");
+            envVars.put("FEX_MEMCPYSETTSOENABLED", "0");
+            envVars.put("FEX_HALFBARRIERTSOENABLED", "1");
+            envVars.put("FEX_X87REDUCEDPRECISION", "1");
+            envVars.put("FEX_MULTIBLOCK", "1");
+            envVars.put("FEX_DYNAMICL1CACHE", "1");
+            envVars.put("FEX_DISABLEL2CACHE", "0");
+            envVars.put("FEX_MAXINST", "5000");
+            envVars.put("FEX_SMALLTSCSCALE", "1");
+            envVars.put("FEX_HIDEHYPERVISORBIT", "1");
+            envVars.put("FEX_HOSTFEATURES", "disable_sve");
+        }
+        else if (id.equals(FEXCorePreset.ORYON_FAST)) {
+            envVars.put("FEX_TSOENABLED", "0");
+            envVars.put("FEX_VECTORTSOENABLED", "0");
+            envVars.put("FEX_MEMCPYSETTSOENABLED", "0");
+            envVars.put("FEX_HALFBARRIERTSOENABLED", "0");
+            envVars.put("FEX_X87REDUCEDPRECISION", "1");
+            envVars.put("FEX_MULTIBLOCK", "1");
+            envVars.put("FEX_DYNAMICL1CACHE", "1");
+            envVars.put("FEX_DISABLEL2CACHE", "0");
+            envVars.put("FEX_MAXINST", "5000");
+            envVars.put("FEX_SMALLTSCSCALE", "1");
+            envVars.put("FEX_HIDEHYPERVISORBIT", "1");
+            envVars.put("FEX_HOSTFEATURES", "disable_sve");
+        }
+        else if (id.equals(FEXCorePreset.STABILITY)) {
             envVars.put("FEX_TSOENABLED", "1");
             envVars.put("FEX_VECTORTSOENABLED", "1");
             envVars.put("FEX_MEMCPYSETTSOENABLED", "1");
@@ -82,6 +110,8 @@ public class FEXCorePresetManager {
 
     public static ArrayList<FEXCorePreset> getPresets(Context context) {
         ArrayList<FEXCorePreset> presets = new ArrayList<>();
+        presets.add(new FEXCorePreset(FEXCorePreset.ORYON_STABLE, "Oryon Stable (S25+)"));
+        presets.add(new FEXCorePreset(FEXCorePreset.ORYON_FAST, "Oryon Fast (S25+)"));
         presets.add(new FEXCorePreset(FEXCorePreset.STABILITY, context.getString(R.string.stability)));
         presets.add(new FEXCorePreset(FEXCorePreset.COMPATIBILITY, context.getString(R.string.compatibility)));
         presets.add(new FEXCorePreset(FEXCorePreset.INTERMEDIATE, context.getString(R.string.intermediate)));

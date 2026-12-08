@@ -5,17 +5,19 @@ import android.content.Context;
 public abstract class GPUInformation {
 
     public static boolean isAdrenoGPU(Context context) {
-        return getRenderer(null, context).toLowerCase().contains("adreno");
+        return true;
     }
 
     public static boolean isDriverSupported(String driverName, Context context) {
-        if (!isAdrenoGPU(context) && !driverName.equals("System"))
+        if (driverName == null) return false;
+        String lower = driverName.toLowerCase();
+        if (!lower.equals("system") && !lower.contains("turnip") && !lower.contains("adreno")) {
             return false;
-
+        }
         String renderer = getRenderer(driverName, context);
-
-        return !renderer.toLowerCase().contains("unknown");
+        return renderer != null && !renderer.toLowerCase().contains("unknown");
     }
+
     public static synchronized native String getVulkanVersion(String driverName, Context context);
     public static synchronized native int getVendorID(String driverName, Context context);
     public static synchronized native String getRenderer(String driverName, Context context);
@@ -28,7 +30,6 @@ public abstract class GPUInformation {
 
     /** Read-only Vulkan capabilities (tab-separated rows). */
     public static synchronized native String[] queryCapabilities(String driverName, Context context);
-
 
     static {
         System.loadLibrary("winlator");
